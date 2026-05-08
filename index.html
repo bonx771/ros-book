@@ -9,6 +9,12 @@
   <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/docsify/lib/themes/vue.css">
 
   <style>
+    :root {
+      --sidebar-width: 300px;
+      --content-max-width: 1040px;
+      --resizer-hit-width: 14px;
+    }
+
     /* ===== GENERAL (ACADEMIC STYLE) ===== */
     body {
       font-family: "Times New Roman", Georgia, serif;
@@ -20,6 +26,83 @@
     .markdown-section {
       max-width: 800px;
       margin: auto;
+    }
+
+    @media screen and (min-width: 769px) {
+      .sidebar {
+        width: var(--sidebar-width);
+        transition: width 0.16s ease;
+      }
+
+      .content {
+        left: var(--sidebar-width);
+        transition: left 0.16s ease;
+      }
+
+      .markdown-section {
+        max-width: min(var(--content-max-width), calc(100vw - var(--sidebar-width) - 80px));
+      }
+
+      .sidebar-resizer {
+        position: fixed;
+        top: 0;
+        left: calc(var(--sidebar-width) - (var(--resizer-hit-width) / 2));
+        width: var(--resizer-hit-width);
+        height: 100vh;
+        z-index: 40;
+        cursor: col-resize;
+        background: transparent;
+        touch-action: none;
+      }
+
+      .sidebar-resizer::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(50% - 1px);
+        width: 2px;
+        background: rgba(17, 17, 17, 0.14);
+        transition: background 0.16s ease, width 0.16s ease, left 0.16s ease;
+      }
+
+      .sidebar-resizer:hover::before,
+      body.docsify-resizing .sidebar-resizer::before {
+        left: calc(50% - 2px);
+        width: 4px;
+        background: #2b8a6e;
+      }
+
+      body.docsify-resizing,
+      body.docsify-resizing * {
+        cursor: col-resize !important;
+        user-select: none !important;
+      }
+
+      body.docsify-resizing .sidebar,
+      body.docsify-resizing .content,
+      body.docsify-resizing .sidebar-resizer::before {
+        transition: none;
+      }
+
+      body.close .content {
+        left: 0 !important;
+      }
+
+      body.close .sidebar {
+        transform: translateX(calc(-1 * var(--sidebar-width)));
+      }
+
+      body.close .sidebar-resizer {
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+
+    @media screen and (max-width: 768px) {
+      .sidebar-resizer {
+        display: none;
+      }
     }
 
     h1, h2, h3 {
@@ -40,6 +123,10 @@
       font-family: Consolas, monospace;
       background: #f5f5f5;
       padding: 2px 4px;
+    }
+
+    .markdown-section code.code-neutral {
+      color: #111 !important;
     }
 
     /* ===== CODE BLOCK ===== */
@@ -76,12 +163,165 @@
   <div id="app"></div>
 
   <script>
+    function renderNeutralInlineCode(markdown) {
+      const fencedBlockPattern = /```[\s\S]*?```/g;
+
+      function replaceOutsideFences(text) {
+        return text.replace(/\.\.([^\n]+?)\.\./g, function (_, content) {
+          return '<code class="code-neutral">' + content.trim() + '</code>';
+        });
+      }
+
+      let result = '';
+      let lastIndex = 0;
+      let match = null;
+
+      while ((match = fencedBlockPattern.exec(markdown)) !== null) {
+        result += replaceOutsideFences(markdown.slice(lastIndex, match.index));
+        result += match[0];
+        lastIndex = match.index + match[0].length;
+      }
+
+      result += replaceOutsideFences(markdown.slice(lastIndex));
+
+      return result;
+    }
+
     window.$docsify = {
       name: 'ROS Book',
       loadSidebar: true,
       loadNavbar: true,
-      subMaxLevel: 3
-    }
+      subMaxLevel: 3,
+      plugins: [
+        function (hook) {
+          hook.beforeEach(function (markdown) {
+            return renderNeutralInlineCode(markdown);
+          });
+        }
+      ]
+    };
+
+    (function () {
+      const storageKey = 'ros-book-sidebar-width';
+      const defaultWidth = 300;
+      const minSidebarWidth = 220;
+      const minContentWidth = 460;
+      const toggleWidthOffset = 16;
+      const debugSidebarWidth = parseInt(new URLSearchParams(window.location.search).get('sidebarWidth') || '', 10);
+
+      function clamp(value, min, max) {
+        return Math.min(Math.max(value, min), max);
+      }
+
+      function getMaxSidebarWidth() {
+        return Math.max(minSidebarWidth, window.innerWidth - minContentWidth);
+      }
+
+      function setSidebarWidth(width) {
+        const resolvedWidth = clamp(width, minSidebarWidth, getMaxSidebarWidth());
+        const sidebar = document.querySelector('.sidebar');
+        const content = document.querySelector('.content');
+        const toggle = document.querySelector('.sidebar-toggle');
+        const resizer = document.getElementById('sidebar-resizer');
+
+        document.documentElement.style.setProperty('--sidebar-width', resolvedWidth + 'px');
+
+        if (sidebar) {
+          sidebar.style.width = resolvedWidth + 'px';
+        }
+
+        if (content) {
+          content.style.left = resolvedWidth + 'px';
+        }
+
+        if (toggle) {
+          toggle.style.width = Math.max(56, resolvedWidth - toggleWidthOffset) + 'px';
+        }
+
+        if (resizer) {
+          resizer.style.left = (resolvedWidth - 7) + 'px';
+        }
+
+        try {
+          window.localStorage.setItem(storageKey, String(resolvedWidth));
+        } catch (error) {
+        }
+      }
+
+      function initResizableSidebar() {
+        if (document.getElementById('sidebar-resizer')) {
+          return;
+        }
+
+        if (!document.querySelector('.sidebar') || !document.querySelector('.content')) {
+          window.requestAnimationFrame(initResizableSidebar);
+          return;
+        }
+
+        const savedWidth = parseInt(window.localStorage.getItem(storageKey) || '', 10);
+        let currentWidth = !Number.isNaN(debugSidebarWidth) ?
+          debugSidebarWidth :
+          (Number.isNaN(savedWidth) ? defaultWidth : savedWidth);
+        let activePointerId = null;
+
+        setSidebarWidth(currentWidth);
+
+        const resizer = document.createElement('div');
+        resizer.id = 'sidebar-resizer';
+        resizer.className = 'sidebar-resizer';
+        resizer.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(resizer);
+
+        function stopDragging() {
+          if (activePointerId === null) {
+            return;
+          }
+
+          if (resizer.hasPointerCapture(activePointerId)) {
+            resizer.releasePointerCapture(activePointerId);
+          }
+
+          activePointerId = null;
+          document.body.classList.remove('docsify-resizing');
+        }
+
+        function onPointerMove(event) {
+          if (event.pointerId !== activePointerId) {
+            return;
+          }
+
+          currentWidth = event.clientX;
+          setSidebarWidth(currentWidth);
+          event.preventDefault();
+        }
+
+        resizer.addEventListener('pointerdown', function (event) {
+          if (event.button !== 0) {
+            return;
+          }
+
+          activePointerId = event.pointerId;
+          document.body.classList.add('docsify-resizing');
+          resizer.setPointerCapture(event.pointerId);
+          event.preventDefault();
+        });
+
+        resizer.addEventListener('pointermove', onPointerMove);
+        resizer.addEventListener('pointerup', stopDragging);
+        resizer.addEventListener('pointercancel', stopDragging);
+        window.addEventListener('mouseup', stopDragging);
+        window.addEventListener('blur', stopDragging);
+        window.addEventListener('resize', function () {
+          setSidebarWidth(currentWidth);
+        });
+      }
+
+      window.__rosBookResize = {
+        setSidebarWidth: setSidebarWidth
+      };
+
+      window.addEventListener('load', initResizableSidebar);
+    })();
   </script>
 
   <!-- Docsify -->

@@ -24,16 +24,16 @@ Mỗi cảm biến trên xe đều có sai số và giới hạn riêng:
 ┌─────────────────────────────────────────────────────┐
 │  PREDICT (dự đoán)                                  │
 │  Dùng mô hình chuyển động (encoder + IMU):          │
-│    x̂ₖ = f(x̂ₖ₋₁, uₖ)                               │
-│    Pₖ = Fₖ Pₖ₋₁ Fₖᵀ + Qₖ                           │
+│    x̂ₖ = f(x̂ₖ₋₁, uₖ)                                 │
+│    Pₖ = Fₖ Pₖ₋₁ Fₖᵀ + Qₖ                            │
 │  → Ước lượng trạng thái + covariance tăng lên       │
 ├─────────────────────────────────────────────────────┤
 │  UPDATE (hiệu chỉnh)                                │
 │  Khi nhận được đo lường mới (GPS, IMU, odom):       │
-│    Kₖ = Pₖ Hₖᵀ (Hₖ Pₖ Hₖᵀ + Rₖ)⁻¹   (Kalman gain) │
-│    x̂ₖ = x̂ₖ + Kₖ(zₖ − Hₖ x̂ₖ)                      │
-│    Pₖ = (I − Kₖ Hₖ) Pₖ                             │
-│  → Covariance giảm, ước lượng tiệm cận thực tế     │
+│    Kₖ = Pₖ Hₖᵀ (Hₖ Pₖ Hₖᵀ + Rₖ)⁻¹   (Kalman gain)   │
+│    x̂ₖ = x̂ₖ + Kₖ(zₖ − Hₖ x̂ₖ)                         │
+│    Pₖ = (I − Kₖ Hₖ) Pₖ                              │
+│  → Covariance giảm, ước lượng tiệm cận thực tế      │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -47,24 +47,24 @@ Mỗi cảm biến trên xe đều có sai số và giới hạn riêng:
 Gói dùng **hai EKF song song** — đây là pattern chuẩn của `robot_localization`:
 
 ```
-imu/data ──────────────┬────────────────────────────────────────────────────┐
-                       │                                                    │
-/warthog_velocity_     │                                                    │
-controller/odom ───────┤                                                    │
-                       ▼                                                    ▼
-              ┌─────────────────┐     odometry/filtered     ┌──────────────────────────────┐
-              │   ekf_se_odom   │ ─────────────────────────▶│       navsat_transform       │
-              │  (world = odom) │                           │                              │
-              └─────────────────┘                           │  imu/data ──────────────────▶│
-                      │                                     │  gps/fix ───────────────────▶│
-                      │ TF: odom → base_link                └──────────────────────────────┘
-                      │                                              │
+imu/data ──────────────┬───────────────────────────────────────────┐
+                       │                                           │
+/warthog_velocity_     │                                           │
+controller/odom ───────┤                                           │
+                       ▼                                           ▼
+              ┌─────────────────┐   odometry/filtered   ┌──────────────────────┐
+              │  ekf_se_odom    │ ─────────────────────▶│   navsat_transform   │
+              │ (world = odom)  │                       │                      │
+              └─────────────────┘                       │  imu/data ──────────▶│
+                      │                                 │  gps/fix  ──────────▶│
+                      │ TF: odom → base_link            └──────────────────────┘
+                      │                                            │
                       │                                    odometry/gps (GPS trong local frame)
-                      │                                              │
-                      ▼                                              ▼
+                      │                                            │
+                      ▼                                            ▼
               ┌──────────────────────────────────────────────────────────┐
-              │   ekf_se_map   (world = map)                             │
-              │   Input: odom + IMU + odometry/gps                       │
+              │               ekf_se_map   (world = map)                 │
+              │               Input: odom + IMU + odometry/gps           │
               └──────────────────────────────────────────────────────────┘
                       │
                       │ odometry/filtered_map
@@ -81,22 +81,1386 @@ controller/odom ───────┤                                        
 
 ---
 
-### 4. Cấu trúc gói
+### 4. Cấu trúc gói và các mã nguồn liên quan
 
 ```
-src/warthog_ekf/
-├── CMakeLists.txt
-├── package.xml
-├── config/
-│   ├── ekf_se_odom.yaml      ← EKF odom-frame: encoder + IMU
-│   ├── ekf_map.yaml       ← EKF map-frame:  encoder + IMU + GPS
-│   └── navsat.yaml        ← navsat_transform: GPS fix → odom local
-├── launch/
-│   ├── ekf_sim.launch     ← nhánh mô phỏng Gazebo
-│   └── ekf_outdoor.launch ← nhánh outdoor thật
-└── scripts/
-    └── sim_gps_node.py    ← GPS giả từ Gazebo ground truth
+warthog_ekf/src/
+├── outdoor_waypoint_nav
+|   ├── CMakeLists.txt
+|   ├── package.xml
+|    ├── config/
+|    │   ├── ekf_se_odom.yaml      ← EKF odom-frame: encoder + IMU
+|    │   ├── ekf_map.yaml       ← EKF map-frame:  encoder + IMU + GPS
+|    │   └── navsat.yaml        ← navsat_transform: GPS fix → odom local
+|    ├── launch/
+|    │   ├── ekf_sim.launch     ← nhánh mô phỏng Gazebo
+|    │   └── ekf_outdoor.launch ← nhánh outdoor thật
+|    └── scripts/
+|        └── sim_gps_node.py    ← GPS giả từ Gazebo ground truth
+└── robot_localization
+    ├── CMakeLists.txt
+    ├── package.xml
+     ├── params/
+     ├── launch/
+     ├── scripts/
+     └── src/
+         ├── ekf.cpp                         ← lõi math EKF: predict/correct cho 15 state
+         ├── ekf_localization_node.cpp       ← `main()` chạy `RosEkf` dạng ROS node
+         ├── ekf_localization_nodelet.cpp    ← bọc `RosEkf` dạng nodelet
+         ├── filter_base.cpp                 ← lớp nền chung: init state, processMeasurement, control, Mahalanobis
+         ├── filter_utilities.cpp            ← tiện ích chung: clamp góc, prefix frame, debug print
+         ├── navsat_transform.cpp            ← chuyển GPS + IMU + odom thành odometry trong local/world frame
+         ├── navsat_transform_node.cpp       ← `main()` chạy `navsat_transform` dạng ROS node
+         ├── navsat_transform_nodelet.cpp    ← bọc `navsat_transform` dạng nodelet
+         ├── robot_localization_estimator.cpp ← bộ đệm state và nội suy/ngoại suy theo thời gian
+         ├── robot_localization_listener_node.cpp ← node service trả state/covariance theo timestamp
+         ├── ros_filter.cpp                  ← lớp tích hợp ROS cho EKF/UKF: param, topic, TF, publish
+         ├── ros_filter_utilities.cpp        ← tiện ích ROS/TF: lookup transform an toàn, đổi yaw/quaternion
+         └── ros_robot_localization_listener.cpp ← listener dựng estimator từ output filter để truy vấn state
+
 ```
+#### 4.1 `ekf.cpp`
+
+EKF thực hiện cho state 15 chiều và control 6 chiều (..filter_common.h..)
+
+```
+[x, y, z, roll, pitch, yaw, vx, vy, vz, vroll, vpitch, vyaw, ax, ay, az]
+[vx, vy, vz, vroll, vpitch, vyaw]
+```
+Điểm quan trọng là `ekf.cpp` không tự điều phối vòng lặp. Luồng thật bắt đầu ở ..FilterBase::processMeasurement().. trong `filter_base.cpp`. Measurement đi vào mang theo ..measurement_.., ..covariance_.., ..updateVector_.., ..mahalanobisThresh_.., ..time_.. (..filter_base.h..).
+
+1. Nếu filter chưa khởi tạo, ..processMeasurement().. copy trực tiếp các phần tử được bật trong ..updateVector_.. từ measurement vào ..state_.., đồng thời copy covariance tương ứng vào ..estimateErrorCovariance_.., rồi đặt ..initialized_ = true...
+2. Nếu đã khởi tạo, nó tính ..delta = measurement.time_ - lastMeasurementTime_.. (`filter_base.cpp`). Nếu ..delta > 0.. thì:
+- ..validateDelta(delta)..
+- gọi ..predict(measurement.time_, delta)..
+- lưu ..predictedState_..
+- rồi gọi ..correct(measurement)..
+3. Cuối vòng, nó cập nhật ..lastMeasurementTime_.. nếu timestamp không lùi.
+
+Tức là chu kỳ thực tế là:
+```
+Measurement -> processMeasurement() -> predict() -> correct()
+```
+
+**Predict** trong ekf.cpp
+
+..predict().. làm 5 việc chính.
+
+1. Bóc state hiện tại ra thành các biến dễ dùng: roll, pitch, yaw, vx, vy, vz, vpitch, vyaw, ax, ay, az.
+2. Tính sin/cos của roll-pitch-yaw. Đây là dấu hiệu mô hình dự đoán là phi tuyến.
+3. Gọi ..prepareControl(referenceTime, delta)... Hàm này 
+- kiểm tra control có bị timeout không
+- với từng trục control được bật, chuyển “velocity command” thành “acceleration command”
+- dùng ..computeControlAcceleration().. để áp gain và kẹp theo accel/decel limit (..filter_base.h..) 
+4. Xây ..transferFunction_.., ma trận này là mô hình động học rời rạc:
+- x, y, z được cập nhật từ vx, vy, vz sau khi quay theo roll/pitch/yaw
+- x, y, z nhận thêm 0.5 * a * dt^2
+- roll, pitch, yaw được cập nhật từ vroll, vpitch, vyaw
+- vx, vy, vz được cập nhật từ ax, ay, az
+5. Vì mô hình này phi tuyến theo góc, code tính Jacobian ..transferFunctionJacobian_.. là phần “extended” của EKF: cập nhật state dùng mô hình phi tuyến ..f(x).., còn cập nhật covariance dùng Jacobian ..J = ∂f/∂x...
+Sau đó là bước áp control thực tế :
+- ..Vroll.., ..Vpitch.., ..Vyaw.. được cộng trực tiếp bởi ..controlAcceleration * dt..
+- ..Ax.., ..Ay.., ..Az.. được gán từ ..controlAcceleration.. nếu trục đó có control
+Chi tiết này khá quan trọng: model không có angular acceleration state, nên trục quay phải cộng trực tiếp vào angular velocity; còn trục tịnh tiến thì đã có ax, ay, az trong state nên chỉ cần cập nhật acceleration state, rồi phép nhân ma trận sẽ tự tích phân ra velocity và position.
+Cuối predict:
+- ..state_ = transferFunction_ * state_..
+- wrap roll/pitch/yaw về [-pi, pi] 
+- cập nhật covariance theo:
+..P = J P J^T + dt * Q..
+Nếu bật ..useDynamicProcessNoiseCovariance_.., thì ..Q.. được scale theo norm của vector vận tốc hiện tại ở `ekf.cpp` (line 352) và `filter_base.cpp` (line 136). Nghĩa là robot đứng yên sẽ không tự phồng pose covariance quá mạnh.
+
+**Correct** trong ekf.cpp
+..correct().. bắt đầu không fuse toàn bộ 15 state. Nó duyệt ..measurement.updateVector_.. và chỉ lấy các phần tử
+- được bật
+- không phải NaN
+- không phải Inf
+
+Từ danh sách index đó, nó dựng các ma trận con
+- ..stateSubset..: phần state đang được đo
+- ..measurementSubset..: vector đo
+- ..measurementCovarianceSubset..: covariance đo ..R..
+- ..stateToMeasurementSubset..: ma trận ..H..
+- ..kalmanGainSubset..: gain ..K..
+- ..innovationSubset = z - Hx..
+
+>Điểm đáng chú ý: ..H.. ở đây chỉ là ma trận chọn phần tử, tức đặt 1 vào đúng cột state cần cập nhật. Nói cách khác, measurement model ở đây là “đo trực tiếp state”, không phải một hàm đo phi tuyến phức tạp. Phần phi tuyến của EKF nằm ở ..predict().., không nằm ở ..correct()...
+
+Trước khi dùng R, code xử lý 2 trường hợp dữ liệu xấu 
+- diagonal covariance âm thì lấy trị tuyệt đối
+- variance quá nhỏ < 1e-9 thì nâng lên 1e-9 để tránh nổ số khi nghịch đảo
+
+Sau đó nó tính Kalman gain:
+..K = P H^T (H P H^T + R)^-1..
+Tiếp theo:
+- ..innovation = measurementSubset - stateSubset.. 
+- nếu innovation thuộc roll/pitch/yaw thì wrap về [-pi, pi] 
+
+Bước wrap innovation góc là cực quan trọng. Ví dụ state đang 179°, measurement là -179°, sai số thực tế phải là 2°, không phải -358°.
+Trước khi update, nó chạy cổng Mahalanobis. Nếu measurement lệch quá xa dự đoán so với uncertainty hiện có, update đó bị bỏ.
+
+Nếu pass Mahalanobis:
+- update state:
+..x = x + K * innovation..
+- update covariance theo Joseph form:
+..(I - KH) P (I - KH)^T + K R K^T..
+- wrap lại các góc
+
+Joseph form được dùng vì ổn định số tốt hơn so với viết rút gọn kiểu ..(I - KH)P...
+
+>Nếu nhìn theo đúng “luồng hoạt động”, file này chia làm 3 lớp:
+>- ..FilterBase::processMeasurement().. quyết định lúc nào predict, lúc nào correct
+>- ..Ekf::predict().. mô hình hóa chuyển động phi tuyến 15 state và linearize bằng Jacobian
+>- ..Ekf::correct().. lấy measurement đã được map vào state-space, chọn đúng subset cần fuse, loại outlier bằng Mahalanobis, rồi update state/covariance
+
+#### 4.2 `ekf_localization_node.cpp`
+`ekf_localization_node.cpp` là file ..main().. để biến EKF của ..robot_localization.. thành một ROS node chạy độc lập. Nó không chứa thuật toán EKF; nó chỉ khởi động và giao việc cho lớp wrapper ROS. 
+1. ..ros::init(argc, argv, "ekf_navigation_node").. đăng ký process này thành ROS node, với tên mặc định là ..ekf_navigation_node...
+2. Tạo 2 ..NodeHandle..:
+nh cho namespace thường
+..nh_priv("~").. cho private params của node
+3. Tạo đối tượng ..RobotLocalization::RosEkf ekf(nh, nh_priv)...
+..RosEkf.. thực ra chỉ là alias của ..RosFilter<Ekf>... Nghĩa là:
+..Ekf.. là engine filter toán học
+..RosFilter<>.. là lớp bọc ROS: topic, TF, param, timer, service, publish
+4. Gọi ..ekf.initialize().. 
+nạp params, frame, debug, diagnostics trong ..loadParams()..
+advertise ..odometry/filtered.. và optional ..accel/filtered.., rồi tạo timer update định kỳ
+tạo service ..set_pose.., ..enable.., ..toggle.. 
+đăng ký subscriber cho các sensor cấu hình như ..odom0.., rồi tương tự cho ..pose/twist/imu.. ở các đoạn sau
+5. ..ros::spin().. giữ node sống và chờ callbacks/timer 
+
+#### 4.3 `ekf_localization_nodelet.cpp`
+
+`ekf_localization_nodelet.cpp` có cùng nhiệm vụ với `ekf_localization_node.cpp`, nhưng thay vì chạy như một process ROS độc lập, nó đóng gói EKF dưới dạng **nodelet** để được load vào một ..nodelet manager...
+
+1. File này không có ..main()... Thay vào đó, nó khai báo ..class EkfNodelet : public nodelet::Nodelet...
+2. Trong `onInit()`, nodelet lấy:
+- ..getNodeHandle().. cho namespace thường
+- ..getPrivateNodeHandle().. cho private params
+3. Sau đó nó tạo ..std::unique_ptr&lt;RosEkf&gt;.. rồi gọi ..initialize().. giống bản node thường.
+4. Cuối file, ..PLUGINLIB_EXPORT_CLASS(…).. đăng ký class này với ..pluginlib.., để ..nodelet manager.. có thể load động nodelet vào runtime.
+
+**Ý nghĩa thực tế**
+
+- Bản ..node..: dễ chạy riêng bằng ..rosrun.. hoặc ..roslaunch.., mỗi node là một process độc lập.
+- Bản ..nodelet..: nhiều thành phần có thể chạy chung một process, giúp giảm serialize/copy message giữa các node tốc độ cao.
+- Toán EKF bên trong **không đổi**; khác biệt chủ yếu là cách ROS khởi tạo và vận hành wrapper đó.
+
+>Nói ngắn gọn: `ekf_localization_node.cpp` là cửa vào dạng executable, còn `ekf_localization_nodelet.cpp` là cửa vào dạng plugin nodelet. Cả hai đều chỉ “bootstrap” ..RosEkf..; toán EKF thật vẫn nằm ở `ekf.cpp`, còn lớp tích hợp với ROS nằm ở `ros_filter.cpp`.
+
+#### 4.4 `filter_base.cpp`
+
+`filter_base.cpp` là **xương sống chung** cho cả EKF và UKF. Nó không chứa mô hình chuyển động cụ thể, nhưng nó giữ toàn bộ state, covariance, control, timestamp, và đặc biệt là điều phối chu kỳ:
+
+```text
+measurement đến -> processMeasurement()
+                  -> nếu cần thì predict()
+                  -> correct()
+                  -> cập nhật timestamp
+```
+
+Nói cách khác:
+
+- `ekf.cpp` trả lời câu hỏi: “dự đoán và hiệu chỉnh theo công thức EKF như thế nào?”
+- `filter_base.cpp` trả lời câu hỏi: “khi nào gọi predict, khi nào gọi correct, dữ liệu nào được giữ lại giữa các vòng?”
+
+**Các dữ liệu lõi mà ..FilterBase.. nắm**
+
+- ..state_..: vector trạng thái hiện tại của bộ lọc.
+- ..predictedState_..: trạng thái ngay sau predict, trước correct.
+- ..estimateErrorCovariance_..: ma trận covariance của ước lượng hiện tại.
+- ..processNoiseCovariance_..: nhiễu mô hình tĩnh ..Q...
+- ..dynamicProcessNoiseCovariance_..: ..Q.. động, được scale theo vận tốc nếu bật tính năng đó.
+- ..transferFunction_.., ..transferFunctionJacobian_..: để lớp con (..Ekf.., ..Ukf..) dùng trong bước predict.
+- ..latestControl_.., ..controlAcceleration_..: command điều khiển gần nhất và gia tốc suy ra từ command đó.
+- ..lastMeasurementTime_.., ..latestControlTime_..: mốc thời gian để tính ..delta...
+- ..initialized_..: cờ cho biết filter đã nhận measurement đầu tiên hay chưa.
+
+**4.4.1 Constructor và ..reset()..**
+
+Khi ..FilterBase.. được tạo, constructor gọi ngay ..reset()... Đây là bước dọn toàn bộ bộ lọc về trạng thái ban đầu:
+
+- ..initialized_ = false..
+- ..state_ = 0..
+- ..predictedState_ = 0..
+- ..controlAcceleration_ = 0..
+- ..transferFunction_ = I..
+- ..transferFunctionJacobian_ = 0..
+- ..identity_ = I..
+- nạp giá trị mặc định cho ..processNoiseCovariance_..
+
+Ý nghĩa của ..reset().. là: từ góc nhìn runtime, bộ lọc quay về trạng thái “chưa biết gì về robot”.
+
+>Về mặt vận hành, filter khởi tạo ..estimateErrorCovariance_ = I * 1e-7... Khi measurement đầu tiên đến, các thành phần được bật trong ..updateVector_.. sẽ được gán lại covariance từ chính measurement đó. Vì vậy, measurement đầu tiên thực chất thiết lập mức bất định ban đầu cho các biến được fuse.
+
+**4.4.2 ..processMeasurement().. là entry point quan trọng nhất**
+
+Đây là hàm trung tâm của ..FilterBase... Mọi measurement sau khi được `ros_filter.cpp` chuẩn hóa thành ..Measurement.. đều đi vào đây.
+
+Luồng của ..processMeasurement().. có 2 nhánh lớn:
+
+**Nhánh A: Filter chưa khởi tạo**
+
+Nếu ..initialized_ == false.., filter chưa chạy predict/correct gì cả. Khi đó:
+
+1. Duyệt ..measurement.updateVector_..
+2. Chỉ copy những state nào được phép fuse từ ..measurement.measurement_.. sang ..state_..
+3. Copy covariance tương ứng từ ..measurement.covariance_.. sang ..estimateErrorCovariance_..
+4. Đặt ..initialized_ = true..
+
+Đây là bước “đặt mốc ban đầu” cho filter. Measurement đầu tiên không đi qua công thức EKF đầy đủ; nó chỉ dùng để khởi tạo trạng thái.
+
+**Nhánh B: Filter đã khởi tạo**
+
+Nếu ..initialized_ == true.., hàm sẽ chạy chu trình chuẩn:
+
+1. Tính:
+
+```text
+delta = measurement.time_ - lastMeasurementTime_
+```
+
+2. Nếu ..delta > 0..:
+- gọi ..validateDelta(delta).. để chặn trường hợp thời gian ROS nhảy quá lớn, ví dụ replay bag với ..use_sim_time..
+- gọi ..predict(measurement.time_, delta)..
+- lưu kết quả predict vào ..predictedState_..
+
+3. Sau predict, luôn gọi:
+
+```text
+correct(measurement)
+```
+
+4. Cuối cùng, nếu ..delta >= 0.., cập nhật:
+
+```text
+lastMeasurementTime_ = measurement.time_
+```
+
+Nhìn theo đúng luồng chạy:
+
+```text
+measurement
+  -> processMeasurement()
+      -> nếu là measurement đầu tiên: khởi tạo state
+      -> nếu không:
+           -> tính delta
+           -> predict()
+           -> predictedState_ = state_
+           -> correct()
+      -> cập nhật lastMeasurementTime_
+```
+
+**4.4.3 Vì sao ..FilterBase.. quan trọng hơn vẻ ngoài của nó**
+
+Nếu chỉ nhìn `ekf.cpp`, dễ tưởng vòng lặp EKF là do `ekf.cpp` điều khiển. Thực ra không phải. `ekf.cpp` chỉ cài đặt:
+
+- ..predict()..
+- ..correct()..
+
+Còn việc **measurement nào đi trước**, **có predict hay không**, **lần đầu thì khởi tạo kiểu gì**, **timestamp nào được lưu lại** là do ..FilterBase::processMeasurement().. quyết định.
+
+Vì thế, muốn hiểu “EKF trong robot_localization chạy như thế nào”, bắt buộc phải hiểu ..FilterBase.. trước.
+
+**4.4.4 Phần control: từ command vận tốc sang gia tốc dùng cho predict**
+
+..FilterBase.. còn giữ logic xử lý control input qua ..setControl().., ..setControlParams().. và ..prepareControl()...
+
+Luồng của phần này là:
+
+1. `ros_filter.cpp` nhận ..cmd_vel.. rồi gọi ..setControl(...)..
+2. ..latestControl_.. và ..latestControlTime_.. được lưu lại
+3. Khi predict bắt đầu, `ekf.cpp` gọi ..prepareControl(referenceTime, delta)..
+4. ..prepareControl().. sẽ:
+- reset ..controlAcceleration_.. về 0
+- kiểm tra control có bị timeout không
+- với từng trục được bật trong ..controlUpdateVector_.., gọi ..computeControlAcceleration()...
+
+..computeControlAcceleration()... không đưantrol vào state một cách thô bạo. Nó làm 3 việc:
+
+- tính sai số giữa command và state hiện tại
+- phân biệt đang tăng tốc hay giảm tốc
+- kẹp giá trị gia tốc theo ..accelerationLimit.. hoặc ..decelerationLimit..
+
+Tức là command ..vx.. không được coi là “vận tốc đúng ngay lập tức”, mà được đổi thành một gia tốc hợp lý để predict dùng dần theo thời gian.
+
+**4.4.5 Dynamic process noise covariance**
+
+Nếu bật ..useDynamicProcessNoiseCovariance_.., ..FilterBase.. sẽ không dùng ..Q.. cố định hoàn toàn.
+
+Thay vào đó, ..computeDynamicProcessNoiseCovariance().. lấy norm của vector vận tốc hiện tại, dựng một ma trận đường chéo, rồi scale phần nhiễu process liên quan đến pose. Ý tưởng là:
+
+- robot đứng yên -> pose không nên tự tăng uncertainty quá mạnh
+- robot chạy nhanh -> pose uncertainty có thể tăng nhanh hơn
+
+Đây là một cơ chế thực dụng để làm cho covariance phản ánh hành vi chuyển động tốt hơn.
+
+**4.4.6 Các helper an toàn trong runtime**
+
+..FilterBase.. có 3 helper rất quan trọng:
+
+- ..validateDelta(delta)..: nếu ..delta.. quá lớn bất thường thì ép về ..0.01.., tránh nổ filter khi thời gian ROS bị nhảy.
+- ..wrapStateAngles()..: ép ..roll.., ..pitch.., ..yaw.. về khoảng ..[-pi, pi]...
+- ..checkMahalanobisThreshold(...)..: kiểm tra innovation có quá xa dự đoán không; nếu quá ngưỡng thì reject measurement đó.
+
+Ba hàm này không phải “toán EKF lõi”, nhưng lại cực quan trọng cho tính ổn định khi chạy ngoài đời thật.
+
+>**Cách hiểu ngắn gọn**
+>
+>`filter_base.cpp` không phải là nơi viết công thức EKF, nhưng nó là nơi quyết định **nhịp tim** của bộ lọc. Nếu `ekf.cpp` là “bộ não tính toán”, thì `filter_base.cpp` là phần giữ trạng thái, đồng hồ thời gian, command control và luật chơi của toàn bộ predict/correct cycle.
+
+#### 4.5 `filter_utilities.cpp`
+
+`filter_utilities.cpp` là file helper nhỏ, không trực tiếp chạy EKF hay mở ROS node, nhưng lại được nhiều file khác gọi tới để tránh lặp code.
+
+Nó chủ yếu làm 3 việc:
+
+1. Overload toán tử in cho ..Eigen::MatrixXd.., ..Eigen::VectorXd.. và một vài ..std::vector.. để log debug dễ đọc hơn.
+2. Cung cấp ..FilterUtilities::appendPrefix().. để nối ..tf_prefix.. vào ..frame_id.. theo cách an toàn với ..tf2...
+3. Cung cấp ..FilterUtilities::clampRotation().. để ép góc về dải chuẩn ..[-pi, pi].. bằng ..angles::normalize_angle()...
+
+Ý nghĩa thực tế của file này là: những việc “nhỏ nhưng lặp đi lặp lại” như chuẩn hóa tên frame hay chặn góc vượt quá ..pi.. không bị rải khắp codebase, mà được gom về một chỗ.
+
+>Nói ngắn gọn: `filter_utilities.cpp` là hộp đồ nghề nền của ..robot_localization..; không làm lọc trạng thái, nhưng giúp các file lõi viết gọn và an toàn hơn.
+
+#### 4.6 `navsat_transform.cpp`
+
+`navsat_transform.cpp` là file cực quan trọng khi muốn đưa GPS vào pipeline EKF của ..robot_localization...
+
+**Bài toán mà file này giải**
+
+GPS đưa ra dữ liệu địa lý kiểu:
+
+- ..latitude..
+- ..longitude..
+- ..altitude..
+
+Trong khi EKF lại muốn measurement ở dạng tọa độ Descartes trong một frame cục bộ như:
+
+- ..map..
+- ..odom..
+
+Ngoài ra, GPS chỉ cho ta vị trí, chứ không cho biết robot đang quay theo hướng nào một cách phù hợp với world frame của EKF. Vì vậy cần thêm:
+
+- ..imu/data.. để lấy heading
+- ..odometry/filtered.. để biết robot đang ở đâu trong world frame hiện tại
+
+Nhiệm vụ của `navsat_transform.cpp` là:
+
+1. tạo quan hệ giữa **GPS world** và **world frame của EKF**
+2. đổi từng bản tin ..gps/fix.. thành ..odometry/gps..
+3. nếu cần, đổi ngược pose đã filter từ ..odometry/filtered.. về ..gps/filtered..
+
+**Input và output chính**
+
+- Subscribe:
+  - ..odometry/filtered..
+  - ..gps/fix..
+  - ..imu/data.. nếu không dùng ..use_odometry_yaw.. và không dùng manual datum
+- Publish:
+  - ..odometry/gps..
+  - optional ..gps/filtered..
+- Service:
+  - ..datum..
+  - ..toLL..
+  - ..fromLL..
+  - ..setUTMZone..
+
+**4.6.1 Constructor: nạp tham số và dựng khung chạy**
+
+Constructor của ..NavSatTransform.. làm các việc sau:
+
+1. Chờ ROS time hợp lệ bằng ..ros::Time::waitForValid()...
+2. Nạp các param quan trọng như:
+   - ..magnetic_declination_radians..
+   - ..yaw_offset..
+   - ..broadcast_cartesian_transform..
+   - ..zero_altitude..
+   - ..publish_filtered_gps..
+   - ..use_odometry_yaw..
+   - ..wait_for_datum..
+   - ..use_local_cartesian..
+3. Tạo các service và subscriber.
+4. Nếu user cấu hình sẵn ..datum.. thì gọi ..datumCallback().. để tự seed hệ quy chiếu ngay từ đầu.
+5. Tạo timer gọi ..periodicUpdate().. theo tần số cấu hình.
+
+Ngay từ constructor, file này cũng chuẩn bị một loạt cờ trạng thái:
+
+- ..has_transform_gps_..
+- ..has_transform_odom_..
+- ..has_transform_imu_..
+- ..transform_good_..
+- ..gps_updated_..
+- ..odom_updated_..
+
+Các cờ này là chìa khóa để hiểu logic file: node chỉ bắt đầu publish ổn định khi nó đã có đủ thông tin để nói rằng:
+
+>“Tôi đã biết GPS đang nằm ở đâu trong hệ tọa độ địa lý, robot đang nằm ở đâu trong world frame cục bộ, và robot đang quay theo hướng nào.”
+
+**4.6.2 Ý tưởng lõi: dựng transform giữa GPS world và world frame của EKF**
+
+Muốn fuse GPS, ..navsat_transform.. phải tìm được một rigid transform giữa:
+
+- ..cartesian_frame..: UTM hoặc local ENU
+- ..world_frame..: thường là ..map.. hoặc ..odom..
+
+Luồng dựng transform này diễn ra theo 3 nguồn dữ liệu đầu tiên:
+
+```text
+gps/fix            -> vị trí địa lý đầu tiên của robot
+imu/data           -> heading đầu tiên của robot
+odometry/filtered  -> pose đầu tiên của robot trong world frame
+
+3 nguồn này
+  -> computeTransform()
+  -> tạo world_frame <-> cartesian_frame
+```
+
+Nói đơn giản hơn:
+
+- GPS cho biết robot ở đâu trên Trái Đất
+- IMU cho biết robot đang quay hướng nào
+- odometry cho biết robot đang ở đâu trong hệ tọa độ cục bộ mà EKF đang dùng
+
+Khi ghép 3 mảnh đó lại, node suy ra được phép đổi qua đổi lại giữa hai thế giới:
+
+- thế giới địa lý của GPS
+- thế giới cục bộ của EKF
+
+**4.6.3 Bước đầu tiên: nhận GPS đầu tiên qua ..setTransformGps()..**
+
+Khi ..gpsFixCallback().. nhận được một GPS fix tốt:
+
+1. kiểm tra fix có hợp lệ không
+2. nếu chưa có transform và không dùng manual datum, gọi ..setTransformGps(msg)..
+3. đổi ..latitude/longitude/altitude.. sang tọa độ Descartes:
+   - UTM nếu ..use_local_cartesian_ == false..
+   - local ENU nếu ..use_local_cartesian_ == true..
+4. lưu kết quả vào ..transform_cartesian_pose_..
+
+Đây chính là mốc “GPS nói robot đang ở vị trí nào trong thế giới địa lý”.
+
+Trong bước này, code cũng tính thêm:
+
+- ..utm_zone_..
+- ..northp_..
+- ..utm_meridian_convergence_..
+
+..utm_meridian_convergence_.. rất quan trọng vì lưới UTM không trùng hoàn toàn với trục East/North thật. Nếu bỏ qua thành phần này, heading ghép giữa GPS và IMU có thể bị lệch.
+
+**4.6.4 Bước thứ hai: nhận odometry đầu tiên qua ..setTransformOdometry()..**
+
+Khi ..odomCallback().. nhận được ..odometry/filtered..:
+
+1. lưu:
+   - ..world_frame_id_ = msg->header.frame_id..
+   - ..base_link_frame_id_ = msg->child_frame_id..
+2. nếu chưa có transform và không dùng manual datum, gọi ..setTransformOdometry(msg)..
+3. lưu pose odom đầu tiên vào ..transform_world_pose_..
+
+Đây là mốc “robot đang ở đâu trong world frame của EKF”.
+
+Nếu bật ..use_odometry_yaw.., code còn lấy luôn orientation từ odometry để giả lập một bản tin IMU và đẩy qua ..imuCallback()... Nghĩa là heading dùng cho việc dựng GPS transform có thể lấy từ EKF/odom thay vì từ IMU vật lý.
+
+**4.6.5 Bước thứ ba: nhận heading qua ..imuCallback()..**
+
+Khi có IMU:
+
+1. lấy quaternion orientation từ IMU
+2. lookup transform từ frame IMU về ..base_link..
+3. loại bỏ offset lắp đặt IMU so với thân robot
+4. xử lý trường hợp IMU gắn lệch trục, ví dụ quay ngang 90 độ
+5. lưu orientation đã hiệu chỉnh vào ..transform_orientation_..
+6. đặt ..has_transform_imu_ = true..
+
+Điểm rất dễ bỏ sót là:
+
+- IMU không nhất thiết được gắn thẳng hàng với ..base_link..
+- vì vậy không thể lấy yaw thô từ IMU rồi dùng ngay
+
+File này sửa đúng chuyện đó trước khi dựng global transform.
+
+**4.6.6 Trái tim của file: ..computeTransform()..**
+
+Khi đã có đủ:
+
+- ..has_transform_gps_ == true..
+- ..has_transform_odom_ == true..
+- ..has_transform_imu_ == true..
+
+thì ..computeTransform().. mới bắt đầu chạy thật.
+
+Luồng của nó là:
+
+1. Lấy pose GPS trong hệ Cartesian.
+   Nếu GPS antenna không nằm đúng tại ..base_link.., gọi ..getRobotOriginCartesianPose().. để đổi từ vị trí antenna sang vị trí gốc robot.
+2. Lấy yaw từ IMU.
+3. Hiệu chỉnh yaw bằng:
+   - ..magnetic_declination_..
+   - ..yaw_offset_..
+   - ..utm_meridian_convergence_..
+4. Bỏ roll và pitch khỏi pose world ban đầu của odometry, chỉ giữ yaw.
+5. Dựng một transform sao cho:
+
+```text
+cartesian pose hiện tại của robot
+  + heading hiện tại
+==>
+world pose hiện tại của robot
+```
+
+6. Lưu transform đó vào:
+   - ..cartesian_world_transform_..
+   - ..cartesian_world_trans_inverse_..
+7. Đặt ..transform_good_ = true..
+
+Hiểu bằng lời đơn giản:
+
+>..computeTransform().. đang trả lời câu hỏi: “Nếu robot đang đứng ở điểm GPS này và đang quay theo yaw này, thì điểm đó tương ứng với đâu trong frame ..map/odom.. mà EKF đang dùng?”
+
+Sau khi biết câu trả lời này một lần, mọi GPS fix sau đó đều có thể được đổi sang world frame của EKF.
+
+**4.6.7 Runtime bình thường: đổi ..gps/fix.. thành ..odometry/gps..**
+
+Sau khi ..transform_good_.. đã đúng, timer ..periodicUpdate().. không còn lo khởi tạo nữa. Nó chuyển sang publish dữ liệu.
+
+Luồng của nhánh GPS là:
+
+1. ..gpsFixCallback().. nhận GPS mới
+2. đổi lat/lon sang UTM hoặc local ENU
+3. lưu vào ..latest_cartesian_pose_.. và ..latest_cartesian_covariance_..
+4. đặt ..gps_updated_ = true..
+5. timer gọi ..prepareGpsOdometry()..
+
+Trong ..prepareGpsOdometry()..:
+
+1. lấy ..latest_cartesian_pose_..
+2. gọi ..cartesianToMap().. để đưa điểm GPS từ hệ Cartesian sang ..world_frame..
+3. gọi ..getRobotOriginWorldPose().. để bỏ offset của GPS antenna, lấy pose của chính robot chứ không phải pose của cảm biến GPS
+4. quay covariance GPS sang world frame
+5. điền vào message ..nav_msgs::Odometry..
+6. publish ra ..odometry/gps..
+
+Đây chính là output mà EKF global thường dùng để fuse GPS.
+
+**4.6.8 Runtime ngược chiều: đổi ..odometry/filtered.. thành ..gps/filtered..**
+
+Nếu bật ..publish_filtered_gps.., node còn làm chiều ngược lại.
+
+Luồng này nằm ở ..prepareFilteredGps()..:
+
+1. lấy pose filter mới nhất trong ..latest_world_pose_..
+2. gọi ..mapToLL().. để đổi ngược từ world frame về lat/lon
+3. quay covariance từ world frame về GPS frame
+4. publish thành ..gps/filtered..
+
+Output này hữu ích khi muốn xem robot hiện đang được EKF ước lượng ở đâu trên bản đồ địa lý thật.
+
+**4.6.9 Vì sao file này phải xử lý offset cảm biến GPS**
+
+Trên robot thật, GPS thường không nằm đúng ở gốc ..base_link... Ví dụ antenna nằm phía trước hoặc phía trên thân robot.
+
+Nếu không xử lý offset:
+
+- pose GPS sẽ là pose của antenna
+- nhưng EKF lại đang ước lượng pose của robot tại ..base_link..
+
+Sai lệch này đặc biệt rõ khi robot quay vòng hoặc khi GPS đặt xa tâm quay.
+
+Vì vậy file có hai helper riêng:
+
+- ..getRobotOriginCartesianPose()..: sửa offset ở phía Cartesian/GPS
+- ..getRobotOriginWorldPose()..: sửa offset ở phía world frame
+
+Nhờ đó, ..odometry/gps.. trở thành measurement của **gốc robot**, không phải measurement của cảm biến GPS.
+
+**4.6.10 Các service hỗ trợ**
+
+- ..datumCallback()..: cho phép user tự chỉ định datum thay vì chờ GPS đầu tiên.
+- ..toLLCallback()..: đổi điểm trong world frame sang lat/lon.
+- ..fromLLCallback()..: đổi lat/lon sang point trong world frame.
+- ..setUTMZoneCallback()..: ép dùng UTM zone do user chọn.
+
+Các service này không trực tiếp làm EKF tốt hơn, nhưng cực tiện khi debug map, waypoint, hoặc muốn neo hệ tọa độ vào một datum cố định.
+
+**4.6.11 Cách hiểu đúng vai trò của file này**
+
+Điểm dễ nhầm là tưởng `navsat_transform.cpp` cũng là một bộ lọc như EKF. Thực ra không phải.
+
+File này:
+
+- **không** ước lượng state
+- **không** làm predict/correct
+- **không** fusion sensor theo nghĩa thống kê
+
+Nó chỉ làm một việc rất quan trọng:
+
+>đưa dữ liệu GPS từ thế giới địa lý sang đúng hệ tọa độ mà EKF hiểu được, và nếu cần thì đổi ngược lại.
+
+>**Cách hiểu ngắn gọn**
+>
+>`navsat_transform.cpp` là “bộ phiên dịch tọa độ” giữa GPS và EKF. Nó dùng GPS để biết vị trí địa lý, IMU để biết heading, odometry để biết robot đang ở đâu trong frame cục bộ, rồi dựng transform giữa hai thế giới đó. Khi transform đã tốt, mỗi bản tin ..gps/fix.. sẽ được đổi thành ..odometry/gps.. để EKF global fuse được như một measurement bình thường.
+
+#### 4.7 `navsat_transform_node.cpp`
+
+`navsat_transform_node.cpp` là file ..main().. của ..navsat_transform...
+
+Luồng của nó rất ngắn:
+
+1. ..ros::init(..., "navsat_transform_node")..
+2. tạo ..ros::NodeHandle nh.. và ..ros::NodeHandle nh_priv("~")..
+3. tạo đối tượng ..RobotLocalization::NavSatTransform trans(nh, nh_priv)..
+4. gọi ..ros::spin()..
+
+Nó không chứa logic GPS hay phép đổi tọa độ; toàn bộ phần đó nằm trong `navsat_transform.cpp`.
+
+#### 4.8 `navsat_transform_nodelet.cpp`
+
+`navsat_transform_nodelet.cpp` là bản nodelet của ..navsat_transform...
+
+Nó làm đúng vai trò tương tự `navsat_transform_node.cpp`, chỉ khác cách ROS khởi tạo:
+
+1. khai báo ..class NavSatTransformNodelet : public nodelet::Nodelet..
+2. trong ..onInit().. lấy ..getNodeHandle().. và ..getPrivateNodeHandle()..
+3. tạo ..std::unique_ptr&lt;NavSatTransform&gt;..
+4. export class bằng ..PLUGINLIB_EXPORT_CLASS(...)..
+
+Ý nghĩa:
+
+- bản ..node..: chạy như process riêng
+- bản ..nodelet..: được load bởi ..nodelet manager.. để giảm copy message
+
+Phần đổi GPS sang odom hoàn toàn không đổi; chỉ khác lớp vỏ ROS.
+
+#### 4.9 `robot_localization_estimator.cpp`
+
+`robot_localization_estimator.cpp` là một bộ ước lượng phụ dùng để **truy vấn lại state theo thời gian**, chứ không phải node EKF chính đang chạy publish trên mạng ROS.
+
+**Vai trò của file này**
+
+Nó giữ một buffer các state đã biết:
+
+- vector trạng thái
+- covariance
+- timestamp
+
+rồi trả lời câu hỏi kiểu:
+
+>“Tại thời điểm ..t.., state của robot là gì?”
+
+**4.9.1 Buffer trạng thái**
+
+File này dùng ..boost::circular_buffer&lt;EstimatorState&gt;.. làm bộ nhớ vòng.
+
+Mỗi ..EstimatorState.. chứa:
+
+- ..time_stamp..
+- ..state..
+- ..covariance..
+
+..setState().. sẽ chèn state mới vào buffer theo đúng thứ tự thời gian:
+
+- nếu mới hơn tất cả -> push cuối
+- nếu cũ hơn một số phần tử -> chèn vào đúng vị trí
+
+Như vậy buffer luôn giữ states theo thứ tự thời gian, kể cả khi message đến hơi lệch thứ tự.
+
+**4.9.2 Hỏi state tại một thời điểm qua ..getState()..**
+
+Khi ai đó gọi ..getState(time, state).., file này làm:
+
+1. nếu buffer rỗng -> trả lỗi
+2. tìm state gần nhất trước thời điểm hỏi
+3. tìm state gần nhất sau thời điểm hỏi
+4. rơi vào một trong 4 trường hợp:
+   - có đúng timestamp -> trả luôn
+   - có cả trước và sau -> đi vào nhánh ..Interpolation..
+   - chỉ có state trước -> extrapolate ra tương lai
+   - chỉ có state sau -> extrapolate ngược về quá khứ
+
+Điểm cần hiểu chính xác là: nhánh tên là ..interpolate().. nhưng implementation hiện tại vẫn gọi ..extrapolate().. từ state trước đó. Tức là về hành vi runtime, file này chưa nội suy “hai phía” thật sự; nó đang lấy state trước rồi predict tới thời điểm cần hỏi.
+
+**4.9.3 ..extrapolate().. dùng lại EKF/UKF như một máy predict**
+
+Đây là phần hay của file:
+
+1. lấy một state biên ..boundary_state..
+2. nạp lại state và covariance đó vào một filter nội bộ
+3. tính:
+
+```text
+delta = requested_time - boundary_state.time_stamp
+```
+
+4. gọi ..filter_->predict(boundary_state.time_stamp, delta)..
+5. lấy ra state và covariance mới
+
+Tức là file này tái sử dụng luôn mô hình chuyển động của EKF/UKF để “suy ra state ở thời điểm cần hỏi”.
+
+**4.9.4 Vì sao cần file này**
+
+Nếu chỉ giữ mỗi state mới nhất, ta chỉ trả lời được:
+
+- robot đang ở đâu **ngay bây giờ**
+
+Nhưng nhiều bài toán debug, replay, đồng bộ sensor, hoặc service query lại cần:
+
+- robot ở đâu lúc ..t = 123.45.. giây
+
+`robot_localization_estimator.cpp` chính là lớp đệm giải quyết bài toán đó.
+
+>Nói ngắn gọn: `robot_localization_estimator.cpp` là bộ nhớ có khả năng “ước lượng lại state theo timestamp”. Nó không subscribe hay publish gì cả; nó chỉ giữ lịch sử state và dùng EKF/UKF nội bộ để suy ra state tại thời điểm được yêu cầu.
+
+#### 4.10 `robot_localization_listener_node.cpp`
+
+`robot_localization_listener_node.cpp` là một service node bọc quanh ..RosRobotLocalizationListener...
+
+Luồng của nó:
+
+1. tạo service ..get_state..
+2. khi có request, gọi ..rll_.getState(...)..
+3. copy ..Eigen::VectorXd.. và ..Eigen::MatrixXd.. sang mảng trong response
+4. chạy ..ros::spin()..
+
+Nó không tính toán localization; nó chỉ biến khả năng “truy vấn state theo thời gian” thành một ROS service dùng được từ ngoài.
+
+#### 4.11 `ros_filter.cpp` (Phần 1: Bộ điều phối ROS và vòng lặp chính)
+
+`ros_filter.cpp` là file lớn nhất và cũng là file quan trọng nhất về mặt **vận hành hệ thống**.
+
+Nếu:
+
+- `ekf.cpp` là nơi viết toán EKF
+- `filter_base.cpp` là nơi giữ state và điều phối predict/correct ở mức thuật toán
+
+thì `ros_filter.cpp` là lớp đứng ở giữa ROS và filter toán học, chịu trách nhiệm:
+
+- đọc param
+- mở subscriber/publisher/service
+- đổi ROS message thành measurement nội bộ
+- xếp measurement theo thời gian
+- gọi filter đúng nhịp
+- publish kết quả ra topic và TF
+
+Có thể xem nó như “trạm điều độ trung tâm” của ..robot_localization...
+
+**Luồng tổng thể của file**
+
+```text
+sensor ROS messages
+  -> callback tương ứng
+  -> preparePose / prepareTwist / prepareAcceleration
+  -> enqueueMeasurement()
+  -> measurementQueue_
+  -> periodicUpdate()
+  -> integrateMeasurements()
+  -> filter_.processMeasurement()
+  -> publish odometry/filtered + TF + accel/filtered
+```
+
+**4.11.1 Constructor và ..initialize()..**
+
+Constructor của ..RosFilter&lt;T&gt;.. chủ yếu đặt giá trị mặc định:
+
+- frame mặc định: ..map.., ..odom.., ..base_link..
+- cờ như ..publishTransform_.., ..twoDMode_.., ..useControl_..
+- danh sách tên state để dùng cho diagnostics
+
+Sau đó ..initialize().. mới thật sự khởi động node:
+
+1. gọi ..loadParams()..
+2. đăng ký diagnostic updater
+3. advertise ..odometry/filtered..
+4. nếu cần thì advertise ..accel/filtered..
+5. tạo timer gọi ..periodicUpdate()..
+
+**4.11.2 ..loadParams().. là nơi đọc gần như toàn bộ launch/yaml**
+
+..loadParams().. rất dài vì nó phải đọc gần như toàn bộ cấu hình của node:
+
+- frame:
+  - ..map_frame..
+  - ..odom_frame..
+  - ..base_link_frame..
+  - ..base_link_frame_output..
+  - ..world_frame..
+- tần số và timeout:
+  - ..frequency..
+  - ..sensor_timeout..
+  - ..transform_timeout..
+  - ..transform_time_offset..
+- mode:
+  - ..two_d_mode..
+  - ..predict_to_current_time..
+  - ..smooth_lagged_data..
+  - ..history_length..
+  - ..reset_on_time_jump..
+- control:
+  - ..use_control..
+  - ..control_config..
+  - ..acceleration_limits..
+  - ..deceleration_limits..
+- noise:
+  - ..process_noise_covariance..
+  - ..initial_estimate_covariance..
+  - ..dynamic_process_noise_covariance..
+
+Ngoài ra, nó còn tạo các service:
+
+- ..set_pose..
+- ..enable..
+- ..toggle..
+
+và đăng ký subscriber cho toàn bộ sensor đã cấu hình.
+
+**4.11.3 Cách ..loadParams().. dò sensor config**
+
+Một điểm rất thực dụng trong file này là node không hard-code “chỉ có một IMU” hay “chỉ có một odom”.
+
+Nó quét theo pattern:
+
+- ..odom0.., ..odom1.., ...
+- ..pose0.., ..pose1.., ...
+- ..twist0.., ..twist1.., ...
+- ..imu0.., ..imu1.., ...
+
+Với mỗi sensor, code đọc:
+
+- topic name
+- .._config.. 15 phần tử
+- queue size
+- ngưỡng Mahalanobis
+- cờ ..differential..
+- cờ ..relative..
+- các option khác như ..remove_gravitational_acceleration..
+
+Nhờ vậy cùng một ..RosFilter.. có thể fuse rất nhiều nguồn sensor khác nhau mà không phải sửa code C++.
+
+**4.11.4 Mỗi sensor cuối cùng đều được chuẩn hóa thành ..Measurement..**
+
+Sau khi callback của sensor chạy xong, bước cuối luôn là gọi ..enqueueMeasurement()...
+
+..Measurement.. được nhét vào queue sẽ chứa:
+
+- ..measurement_..: vector state-space 15 chiều
+- ..covariance_..: covariance cùng hệ tọa độ
+- ..updateVector_..
+- ..mahalanobisThresh_..
+- ..time_..
+- snapshot của control gần nhất
+
+Điểm quan trọng là:
+
+>trước khi vào ..filter_.processMeasurement().., mọi sensor đều đã được ép về cùng một format nội bộ.
+
+Đó là lý do ..robot_localization.. có thể dùng chung cùng một EKF cho odom, pose, twist, IMU, GPS-derived odometry,...
+
+**4.11.5 Hàng đợi measurement và lý do phải sắp theo thời gian**
+
+..measurementQueue_.. là một priority queue. Mục tiêu là bảo đảm:
+
+- measurement cũ hơn được xử lý trước
+- measurement tương lai để lại cho vòng timer sau
+
+Đây là một chi tiết rất quan trọng, vì trong hệ thống ROS thật:
+
+- các topic không đến đồng bộ tuyệt đối
+- có topic nhanh, topic chậm
+- có message bị đến muộn
+
+Nếu cứ xử lý “message nào đến callback trước thì fuse trước”, filter rất dễ sai thứ tự thời gian.
+
+**4.11.6 ..integrateMeasurements().. là nơi queue được tiêu hóa**
+
+Mỗi lần timer chạy, ..periodicUpdate().. sẽ gọi ..integrateMeasurements(curTime)...
+
+Luồng của ..integrateMeasurements().. là:
+
+1. nếu queue không rỗng:
+   - lấy measurement sớm nhất
+   - nếu nó cũ hơn state hiện tại và đang bật ..smoothLaggedData_.., gọi ..revertTo().. để quay filter về quá khứ
+   - duyệt lần lượt các measurement có timestamp ..<= currentTime..
+   - với từng measurement, gọi:
+
+```text
+filter_.processMeasurement(measurement)
+```
+
+2. nếu queue rỗng nhưng filter đã khởi tạo:
+   - kiểm tra xem đã quá ..sensor_timeout.. chưa
+   - nếu quá lâu không có sensor mới, bật nhánh predict-only đến hiện tại
+
+3. nếu ..predict_to_current_time.. được bật, sau khi fuse xong queue vẫn predict thêm từ timestamp cuối cùng tới thời gian hiện tại.
+
+Phần này chính là cầu nối giữa “thời gian ROS ngoài đời” và “predict/correct cycle” của ..FilterBase...
+
+**4.11.7 Xử lý lagged data qua history**
+
+Nếu bật ..smooth_lagged_data.., ..RosFilter.. không chỉ fuse rồi quên.
+
+Nó còn lưu:
+
+- ..measurementHistory_..
+- ..filterStateHistory_..
+
+Khi một measurement cũ đến muộn:
+
+1. ..revertTo(time).. đưa filter quay về state gần nhất trước thời điểm đó
+2. khôi phục lại các measurement cần thiết vào queue
+3. chạy lại từ mốc đó đến hiện tại
+
+Đây là lý do ..robot_localization.. vẫn xử lý được một số nguồn dữ liệu có độ trễ mà không phải bỏ hẳn measurement cũ.
+
+**4.11.8 ..periodicUpdate().. là vòng lặp xuất bản chính**
+
+Sau khi queue được xử lý, ..periodicUpdate()..:
+
+1. gọi ..differentiateMeasurements().. để ước lượng gia tốc góc từ state tốc độ góc
+2. lấy state hiện tại qua ..getFilteredOdometryMessage()..
+3. tạo message ..odometry/filtered..
+4. publish TF nếu cấu hình cho phép
+5. optional publish ..accel/filtered..
+6. cập nhật diagnostics và dọn lịch sử cũ
+
+**4.11.9 Publish TF: đây là chỗ hay bị hiểu nhầm**
+
+..RosFilter.. không publish TF theo đúng một kiểu cố định. Nó phụ thuộc vào ..world_frame...
+
+**Trường hợp A: ..world_frame == odom_frame..**
+
+Khi đó filter đang đóng vai “local EKF”. Node publish trực tiếp:
+
+```text
+odom -> base_link
+```
+
+**Trường hợp B: ..world_frame == map_frame..**
+
+Khi đó filter đang đóng vai “global EKF”. Theo REP-105, ..odom.. phải liên tục còn ..map.. có thể nhảy.
+
+Vì TF không cho một frame có hai parent, code không publish trực tiếp cả:
+
+- ..map -> base_link..
+- và ..odom -> base_link..
+
+Thay vào đó nó:
+
+1. lấy transform sẵn có ..odom -> base_link..
+2. ghép với pose filter hiện tại ..map -> base_link..
+3. suy ra rồi publish:
+
+```text
+map -> odom
+```
+
+Đây là chỗ cốt lõi giúp mô hình local EKF + global EKF của ..robot_localization.. tuân thủ REP-105.
+
+**4.11.10 Một vài callback điều khiển node**
+
+- ..setPoseCallback()..: reset filter và đặt lại state theo pose user cung cấp
+- ..enableFilterSrvCallback()..: bật filter nếu nó đang disable
+- ..toggleFilterProcessingCallback()..: tắt/bật việc xử lý measurement mới nhưng vẫn giữ node sống
+
+Những callback này không làm thay đổi công thức EKF, nhưng rất hữu ích khi debug hoặc khi cần reinitialize trong runtime.
+
+>**Cách hiểu ngắn gọn**
+>
+>`ros_filter.cpp` là lớp orchestration của ..robot_localization... Nó không tự viết công thức EKF, nhưng nó quyết định cách node đọc param, đăng ký sensor, xếp measurement theo thời gian, xử lý data đến muộn, gọi ..filter_.processMeasurement().., rồi publish state và TF ra thế giới ROS.
+
+#### 4.12 `ros_filter.cpp` (Phần 2: Chuẩn hóa sensor message thành measurement)
+
+Phần khó nhất của `ros_filter.cpp` không nằm ở publisher hay param, mà nằm ở chỗ biến đủ loại ROS message khác nhau thành cùng một vector state-space 15 chiều cho filter.
+
+Đây là lý do file có ba hàm chuẩn hóa lớn:
+
+- ..preparePose()..
+- ..prepareTwist()..
+- ..prepareAcceleration()..
+
+Muốn hiểu ..robot_localization.. fuse sensor như thế nào, phải hiểu ba hàm này.
+
+**4.12.1 Callback mức ngoài: tách message theo loại dữ liệu**
+
+Các callback bên ngoài làm nhiệm vụ chia message thô thành đúng “mẩu thông tin” mà filter cần:
+
+- ..odometryCallback()..:
+  - tách ..nav_msgs/Odometry.. thành phần pose và twist
+  - gửi tiếp vào ..poseCallback().. và ..twistCallback()..
+- ..imuCallback()..:
+  - tách ..sensor_msgs/Imu.. thành:
+    - orientation
+    - angular velocity
+    - linear acceleration
+  - rồi chuyển chúng lần lượt sang ..poseCallback().., ..twistCallback().., ..accelerationCallback()..
+
+Nhờ cách tách này, lõi filter không cần biết “message gốc là Odometry hay IMU”; nó chỉ cần biết “đây là pose measurement”, “đây là twist measurement”,...
+
+**4.12.2 Mẫu chung của ..poseCallback().., ..twistCallback().., ..accelerationCallback()..**
+
+Ba callback này có cùng form:
+
+1. bỏ qua message cũ hơn thời điểm reset
+2. kiểm tra timestamp có lùi so với message trước không
+3. tạo:
+   - ..measurement..
+   - ..measurementCovariance..
+   - ..updateVectorCorrected..
+4. gọi hàm ..prepareX().. tương ứng
+5. nếu chuẩn hóa thành công, gọi ..enqueueMeasurement()..
+
+Nói cách khác, callback bên ngoài chỉ là lớp kiểm tra và đóng gói; phần “biến đổi toán học” thật sự nằm trong các hàm ..prepareX()...
+
+**4.12.3 ..preparePose()..: từ pose message sang state-space**
+
+..preparePose().. là hàm dài và quan trọng nhất.
+
+Luồng của nó có thể hiểu như sau:
+
+**Bước 1. Đọc pose từ message**
+
+- position được lấy từ ..msg->pose.pose.position..
+- orientation quaternion được lấy từ ..msg->pose.pose.orientation..
+- nếu quaternion rỗng toàn số 0, code tự sửa về identity quaternion để tránh nổ toán
+
+**Bước 2. Xác định target frame**
+
+File không fuse measurement trong frame gốc của sensor một cách mù quáng. Nó phải quyết định:
+
+- measurement này cuối cùng sẽ được đưa về frame nào
+
+Thường đích là ..world_frame.. hoặc ..base_link.. tùy loại sensor.
+
+**Bước 3. Lookup TF**
+
+Code gọi ..lookupTransformSafe().. để lấy transform:
+
+- từ frame của measurement
+- sang frame mà filter muốn dùng
+
+Nếu cần, nó còn lookup thêm transform từ ..sourceFrame.. về ..base_link.. để xử lý các nguồn pose có origin khác gốc robot.
+
+**Bước 4. Quay lại ..updateVector.. sau transform**
+
+Đây là một chi tiết rất tinh:
+
+user cấu hình sensor bằng một vector kiểu:
+
+```text
+x true, y false, yaw true, ...
+```
+
+Nhưng nếu sensor frame bị quay so với ..base_link.., thì thành phần “x của sensor” có thể không còn là “x của robot”.
+
+Vì vậy code không dùng nguyên ..updateVector.. sau transform. Nó dựng các ma trận mask, quay chúng theo TF, rồi tính lại biến nào thực sự đang được đo trong frame mới.
+
+Nói đơn giản:
+
+>..preparePose().. không chỉ đổi số đo; nó còn đổi lại cả ý nghĩa của cấu hình sensor sau khi đổi hệ tọa độ.
+
+**Bước 5. Quay covariance**
+
+Covariance của pose cũng được quay tương ứng bằng ma trận xoay 6D.
+
+Điều này rất quan trọng, vì measurement không chỉ có giá trị trung bình mà còn có độ tin cậy đi kèm. Nếu đổi frame mà không đổi covariance, filter sẽ hiểu sai uncertainty của sensor.
+
+**Bước 6. Xử lý riêng cho IMU orientation**
+
+Với IMU, orientation không thể xử lý y hệt pose sensor thường.
+
+Lý do:
+
+- ..frame_id.. của IMU thường là frame lắp đặt cảm biến
+- nhưng orientation mà IMU báo lại là attitude của chính IMU trong thế giới
+
+Do đó code:
+
+1. trừ offset roll/pitch/yaw do cách lắp IMU
+2. quay lại roll/pitch theo yaw offset nếu IMU gắn lệch ngang
+3. sau khi đã sửa xong mounting offset, mới xem đó là orientation của robot
+
+Đây là lý do IMU nghiêng/gắn lệch vẫn dùng được nếu TF base-link đến IMU được khai báo đúng.
+
+**Bước 7. Chọn một trong 3 mode của pose**
+
+Sau khi chuẩn hóa pose, ..preparePose().. đi vào một trong ba mode:
+
+- **normal mode**:
+  - fuse pose tuyệt đối sau khi transform
+- **relative mode**:
+  - measurement đầu tiên của sensor được coi là mốc 0
+  - các measurement sau được trừ đi measurement đầu tiên
+- **differential mode**:
+  - measurement hiện tại trừ measurement trước
+  - chia cho ..dt..
+  - biến thành một twist measurement
+
+Mode ..differential.. rất hay: cùng là dữ liệu pose, nhưng node biến nó thành velocity rồi fuse như twist. Đây là cách tránh để hai nguồn absolute pose “đè nhau” quá mạnh trong một số cấu hình.
+
+**4.12.4 ..prepareTwist()..: từ twist message sang vận tốc trong base/world frame đúng**
+
+..prepareTwist().. làm việc tương tự nhưng cho vận tốc:
+
+1. đọc:
+   - linear velocity
+   - angular velocity
+2. lookup TF tới target frame
+3. quay cả vector measurement và update mask
+4. quay covariance
+5. ghi kết quả vào các state:
+   - ..vx, vy, vz..
+   - ..vroll, vpitch, vyaw..
+
+Điểm quan trọng ở đây là sensor offset.
+
+Nếu sensor đặt lệch khỏi gốc robot, thì khi robot quay:
+
+- ngay cả khi sensor chỉ “đi vòng quanh tâm quay”
+- nó vẫn có linear velocity do thành phần ..omega x r..
+
+Code xử lý điều này bằng cách cộng hiệu ứng offset khi transform twist. Nhờ vậy twist measurement sau cùng phản ánh đúng vận tốc của gốc robot chứ không chỉ của vị trí cảm biến.
+
+**4.12.5 ..prepareAcceleration()..: từ IMU linear acceleration sang state ..ax, ay, az..**
+
+..prepareAcceleration().. dành cho linear acceleration từ IMU.
+
+Luồng của nó là:
+
+1. lấy ..linear_acceleration.. từ IMU
+2. đọc covariance
+3. lookup TF từ frame IMU sang target frame
+4. nếu cấu hình ..remove_gravitational_acceleration.., trừ gia tốc trọng trường khỏi measurement
+5. transform acceleration sang frame đích
+6. sửa thêm các thành phần do offset cảm biến và chuyển động quay
+7. quay covariance
+8. ghi vào ..ax, ay, az..
+
+Điểm khó hiểu nhất với người mới là bước trừ gravity.
+
+Nếu IMU gửi “proper acceleration”, thì khi robot đứng yên nó vẫn đo khoảng ..9.81 m/s^2... Nếu fuse trực tiếp giá trị đó, filter sẽ tưởng robot đang tăng tốc lên trời. Vì vậy file này cho phép trừ trọng trường trước khi fuse.
+
+**4.12.6 ..forceTwoD()..: ép measurement về robot phẳng**
+
+Nếu bật ..two_d_mode.., bất kể sensor gốc gửi gì, code sẽ ép:
+
+- ..z = 0..
+- ..roll = 0..
+- ..pitch = 0..
+- ..vz = 0..
+- ..vroll = 0..
+- ..vpitch = 0..
+- ..az = 0..
+
+đồng thời gán covariance nhỏ cho các biến đó và bật update vector tương ứng.
+
+Ý nghĩa là: filter không chỉ “bỏ qua 3D”, mà chủ động khóa các bậc tự do không mong muốn về mặt phẳng.
+
+**4.12.7 ..copyCovariance()..: chuẩn hóa và cảnh báo dữ liệu covariance xấu**
+
+Khi copy covariance từ ROS message vào ma trận Eigen, code cũng kiểm tra:
+
+- variance quá lớn
+- variance bằng 0
+- variance âm
+
+Nếu gặp dữ liệu xấu, node thêm diagnostic warning. Nhờ vậy nhiều lỗi cấu hình sensor được phát hiện sớm, thay vì chờ đến khi EKF nổ NaN.
+
+**4.12.8 Lịch sử filter cho lagged data**
+
+Phần cuối file có các helper:
+
+- ..saveFilterState()..
+- ..revertTo()..
+- ..clearExpiredHistory()..
+
+Chúng hỗ trợ cơ chế smoothing cho measurement đến muộn:
+
+1. lưu snapshot state sau mỗi mốc thời gian
+2. khi có measurement cũ, quay lại snapshot trước đó
+3. đưa lại các measurement cần thiết vào queue
+4. chạy lại filter tới hiện tại
+
+Đây là phần khiến ..robot_localization.. vận hành “mềm” hơn trong hệ thống sensor thật, nơi timestamp không phải lúc nào cũng đẹp.
+
+**4.12.9 ..differentiateMeasurements().. và ..accel/filtered..**
+
+Ngoài state chính, file còn tự tính:
+
+- ..angular_acceleration_..
+- ..angular_acceleration_cov_..
+
+bằng cách lấy đạo hàm của tốc độ góc qua thời gian.
+
+Phần này không ảnh hưởng trực tiếp đến EKF predict/correct, nhưng phục vụ output ..accel/filtered.. nếu user muốn publish acceleration đã lọc.
+
+>**Cách hiểu ngắn gọn**
+>
+>`ros_filter.cpp` phần chuẩn hóa sensor là nơi biến đủ loại ROS message thành cùng một ngôn ngữ nội bộ cho EKF. Nó lo chuyện transform frame, đổi covariance, xử lý sensor offset, bỏ gravity, hỗ trợ differential/relative mode, rồi mới đẩy measurement đã “làm sạch” vào bộ lọc.
+
+#### 4.13 `ros_filter_utilities.cpp`
+
+`ros_filter_utilities.cpp` là bộ helper phía ROS/TF của ..robot_localization...
+
+Nó chủ yếu làm các việc sau:
+
+- overload toán tử in cho:
+  - ..tf2::Vector3..
+  - ..tf2::Quaternion..
+  - ..tf2::Transform..
+- cung cấp ..getYaw()..
+- cung cấp ..quatToRPY()..
+- đổi qua lại giữa:
+  - ..state vector.. và ..tf2::Transform..
+  - transform thường và transform nghịch đảo
+- quan trọng nhất là ..lookupTransformSafe()..
+
+..lookupTransformSafe().. được dùng rất nhiều trong `ros_filter.cpp` và `navsat_transform.cpp`.
+
+Nó thử:
+
+1. lookup đúng timestamp được yêu cầu
+2. nếu không có, fallback sang transform mới nhất
+3. nếu ..targetFrame == sourceFrame.. thì trả về identity transform
+
+Nhờ helper này, phần code lõi không phải tự lặp lại logic bắt exception TF ở mọi nơi.
+
+>Nói ngắn gọn: `ros_filter_utilities.cpp` là lớp helper giúp các file ROS lõi làm việc với TF an toàn và gọn hơn.
+
+#### 4.14 `ros_robot_localization_listener.cpp`
+
+`ros_robot_localization_listener.cpp` là file dùng để **nghe output của ..robot_localization.. rồi cho phép truy vấn state theo thời gian và theo frame**.
+
+Nó không phải EKF đang chạy trên robot; nó là lớp tiện ích đứng phía sau service/listener.
+
+**4.14.1 Constructor: dựng một bộ nghe state có buffer**
+
+Khi ..RosRobotLocalizationListener.. được tạo:
+
+1. subscribe đồng bộ:
+   - ..odometry/filtered..
+   - ..accel/filtered..
+2. đọc param:
+   - ..buffer_size..
+   - ..parameter_namespace..
+   - ..filter_type..
+   - ..process_noise_covariance..
+3. tạo một ..RobotLocalizationEstimator..
+4. đăng ký callback đồng bộ ..odomAndAccelCallback()..
+5. chờ đến khi nhận được message đầu tiên để biết:
+   - ..base_frame_id_..
+   - ..world_frame_id_..
+
+Ý tưởng là: listener không tự ước lượng từ sensor thô, mà nghe output đã lọc sẵn rồi lưu lại thành một buffer state có timestamp.
+
+**4.14.2 ..odomAndAccelCallback()..: ghép odom + accel thành full state 15 chiều**
+
+Khi có cặp message đồng bộ:
+
+- ..nav_msgs::Odometry..
+- ..geometry_msgs::AccelWithCovarianceStamped..
+
+callback sẽ:
+
+1. tạo ..EstimatorState..
+2. lấy timestamp từ odom
+3. lấy pose:
+   - ..x, y, z..
+   - ..roll, pitch, yaw..
+4. lấy twist:
+   - ..vx, vy, vz..
+   - ..vroll, vpitch, vyaw..
+5. lấy acceleration:
+   - ..ax, ay, az..
+6. copy covariance tương ứng
+7. đẩy state vào ..estimator_->setState(state)..
+
+Nói gọn: callback này biến output ROS của filter quay trở lại đúng cấu trúc state nội bộ, rồi lưu vào buffer thời gian.
+
+**4.14.3 ..getState()..: trả lời “state ở thời điểm ..t.. là gì?”**
+
+Đây là hàm quan trọng nhất của file.
+
+Luồng của nó là:
+
+1. hỏi ..estimator_->getState(time, estimator_state).. để lấy state gần nhất/extrapolated ở thời điểm yêu cầu
+2. nếu user không chỉ định ..world_frame_id.., dùng luôn world frame của estimator
+3. nếu user hỏi đúng state của ..base_link.. trong đúng world frame hiện tại, trả thẳng kết quả
+4. nếu user hỏi một frame khác, file sẽ dùng TF để đổi state sang frame đó
+
+**4.14.4 Đổi state từ ..base_link.. sang một frame con bất kỳ**
+
+Giả sử user hỏi state của một frame con như:
+
+- camera
+- imu_link
+- gps_link
+
+thì file làm:
+
+1. lookup transform từ ..base_link.. tới frame cần hỏi
+2. kiểm tra frame cần hỏi có thật sự là con của ..base_link.. không
+3. dựng pose của ..base_link.. từ state estimator
+4. nhân thêm transform ..base -> target..
+5. thu được pose của frame cần hỏi trong world frame mong muốn
+
+Đây là lý do service listener không chỉ trả lời “robot ở đâu”, mà còn có thể trả lời “camera đang ở đâu”, miễn là camera là frame con hợp lệ của robot.
+
+**4.14.5 Cách tính twist cho frame con**
+
+Twist của frame con không thể copy nguyên twist của ..base_link.. vì nếu frame con lệch khỏi gốc robot, chuyển động quay của thân robot sẽ sinh ra một linear velocity phụ tại vị trí frame con.
+
+Code xử lý bằng công thức trực giác:
+
+- lấy twist của base
+- cộng thêm thành phần ..omega x r.. do offset từ base đến frame con
+- rồi xoay twist đó sang frame con
+
+Nhờ vậy state của frame con có cả:
+
+- pose đúng
+- twist đúng
+
+chứ không chỉ là pose đúng.
+
+**4.14.6 Đổi world frame nếu user yêu cầu**
+
+Nếu user muốn state trong một world frame khác world frame gốc của estimator, file sẽ:
+
+1. lookup transform giữa hai world frame trong TF tree
+2. nhân thêm transform này vào pose kết quả
+
+Nói cách khác, listener không bị khóa vào đúng một world frame duy nhất, miễn là TF tree hiện có đủ liên kết hợp lệ.
+
+**4.14.7 Cache quan hệ tổ tiên/con cháu trong TF**
+
+File còn có helper ..findAncestor().. và bộ nhớ cache:
+
+- ..ancestor_map..
+- ..descendant_map..
+
+Mục đích là tránh phải duyệt TF tree lại từ đầu mỗi lần user gọi query.
+
+Nó đọc ..buffer.allFramesAsYAML().., rồi xác định:
+
+- frame A có phải tổ tiên của frame B không
+- frame B có phải con cháu của frame A không
+
+Đây là chi tiết tối ưu hóa và kiểm tra hợp lệ, giúp listener từ chối những query “không có nghĩa” về mặt frame tree.
+
+**4.14.8 Vai trò thật sự của file này trong hệ thống**
+
+`ros_robot_localization_listener.cpp` không nằm trên đường đi online của EKF như `ros_filter.cpp`.
+
+Nó hữu ích khi cần:
+
+- query state ở thời gian bất kỳ
+- đổi state sang frame con cụ thể
+- viết service/debug tool quanh output của ..robot_localization..
+
+Nó giống một “API đọc lịch sử state” hơn là một bộ lọc sensor.
+
+>**Cách hiểu ngắn gọn**
+>
+>`ros_robot_localization_listener.cpp` là lớp đọc và truy vấn output của ..robot_localization... Nó nghe ..odometry/filtered.. và ..accel/filtered.., lưu chúng vào một buffer state có timestamp, rồi cho phép lấy lại state của ..base_link.. hoặc một frame con khác tại thời điểm bất kỳ bằng cách kết hợp buffer đó với TF tree.
 
 ---
 
