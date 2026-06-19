@@ -250,7 +250,7 @@ def _yaw_turned(self):
 Góc đã quay kể từ đầu lượt quay (`seg_start_yaw`). Normalize về `[-π, π]` để xử lý đúng khi yaw vượt ranh giới ±180°. Xe dừng khi:
 
 ```python
-target = math.pi / 2 - 0.04   # 87.7° — dừng trước 90° một chút
+target = math.pi / 2 - 0.01   # 87.7° — dừng trước 90° một chút
 if turned >= target:
     self._stop()
 ```
